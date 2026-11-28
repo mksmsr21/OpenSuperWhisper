@@ -228,7 +228,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSMenuDelegate, ObservableOb
         
         if let button = statusItem?.button {
             if let iconImage = NSImage(named: "tray_icon") {
-                iconImage.size = NSSize(width: 48, height: 48)
+                iconImage.size = NSSize(width: 18, height: 18)
                 iconImage.isTemplate = true
                 button.image = iconImage
             } else {
