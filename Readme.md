@@ -1,5 +1,41 @@
 # OpenSuperWhisper
 
+> This is a fork of [Starmel/OpenSuperWhisper](https://github.com/Starmel/OpenSuperWhisper) by Starmel and contributors, under the same MIT License. Everything from "About the original app" on describes the original app, and all credit for it goes to its authors.
+
+## What's new in this fork
+
+<p align="center"><img src="docs/fork-icon.png" width="128" alt="App icon of this fork" /></p>
+
+- **Pause music while recording.** Spotify and Music pause when a recording starts, but only if they were playing, and resume when it ends. Works with Spotify Connect speakers too. Off by default.
+- **Live level bars.** The recording indicator shows eleven bars that follow the microphone level instead of a "Recording..." label.
+- **Indicator at the bottom center.** The indicator sits centered just above the Dock on the screen you are working on.
+- **Clean up dictations.** Removes filler words, applies self-corrections ("Tuesday, no, Wednesday" becomes "Wednesday") and adds punctuation, either on device with Apple's language model or with Claude Haiku. If the model fails, takes longer than 2 seconds or returns something that does not look like a cleaned version of your words, the raw text is pasted instead.
+- **Clean-up style per app.** The app that receives the text decides the style: light for terminals and code editors (commands and file names stay untouched), formal for mail, casual for chat, standard elsewhere. Editable in Settings.
+- **Dictionary.** Your own terms are passed to Whisper as spelling hints and replaced after recognition, as whole words and in any case (for example "git hub" becomes "GitHub").
+- **Learning with confirmation.** Correct a transcription in the history and the app offers the changed phrase as a dictionary entry. Words Whisper repeatedly recognizes with low confidence show up under "Often unsure" in Settings. Nothing is learned without your confirmation.
+- **Hold delay for modifier triggers.** A single modifier trigger such as Fn starts recording only after being held alone for 200 ms (adjustable), so shortcuts like Fn + F12 no longer start a recording. A quick tap still toggles recording.
+- **Globe key hint.** If macOS still uses the 🌐 Fn key itself, Settings show how to set "Press 🌐 key to" to "Do Nothing".
+- **New icon.** A black and white app icon and a template menu bar icon.
+
+## Building this fork locally
+
+Follow "Building locally" below, then build a signed release so that macOS keeps microphone, accessibility and input monitoring permissions across rebuilds:
+
+1. In Keychain Access, choose Certificate Assistant > Create a Certificate. Name it `OpenSuperWhisper Local`, identity type "Self Signed Root", certificate type "Code Signing".
+2. Run `./run.sh build` once to prepare whisper.cpp, autocorrect and libomp.
+3. Run `Scripts/build_local_release.sh`. Set `SIGN_IDENTITY` to use another certificate, for example "Apple Development".
+4. Copy `build/Build/Products/Release/OpenSuperWhisper.app` to `/Applications`.
+
+The Debug build uses its own bundle id (`ru.starmel.OpenSuperWhisper.debug`), so test runs never touch the settings or permissions of the installed app. Icons are generated with `swift Scripts/make_icons.swift <output-dir>`.
+
+## Privacy
+
+- Recording, transcription, the dictionary, the learned words and on-device clean-up stay on your Mac.
+- Only when you choose Claude Haiku for clean-up, the transcribed text of each dictation is sent to the Anthropic API. The API key is stored in your macOS keychain, never in files or logs.
+- The app never reads text from other apps. Pausing music only asks Spotify or Music whether they are playing.
+
+## About the original app
+
 OpenSuperWhisper is a macOS application that provides real-time audio transcription using the Whisper model. It offers a seamless way to record and transcribe audio with customizable settings and keyboard shortcuts.
 
 <p align="center">
