@@ -769,6 +769,7 @@ struct RecordingRow: View {
     @StateObject private var audioRecorder = AudioRecorder.shared
     @State private var showTranscription = false
     @State private var isHovered = false
+    @State private var isEditing = false
     @Environment(\.colorScheme) private var colorScheme
 
     private var isPlaying: Bool {
@@ -988,6 +989,17 @@ struct RecordingRow: View {
                         .transition(.opacity)
                     }
 
+                    if recording.status == .completed && isHovered && !recording.transcription.isEmpty {
+                        Button(action: { isEditing = true }) {
+                            Image(systemName: "pencil")
+                                .font(.system(size: 18))
+                                .foregroundColor(.secondary)
+                        }
+                        .buttonStyle(.plain)
+                        .help("Correct the text and teach the dictionary")
+                        .transition(.opacity)
+                    }
+
                     if (recording.status == .completed || recording.status == .failed) && isHovered {
                         Button(action: {
                             onRegenerate()
@@ -1035,6 +1047,9 @@ struct RecordingRow: View {
             isHovered = hovering
         }
         .padding(.vertical, 4)
+        .sheet(isPresented: $isEditing) {
+            CorrectionSheet(recording: recording)
+        }
     }
 }
 

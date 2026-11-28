@@ -2047,7 +2047,56 @@ struct DictionarySettingsSection: View {
             Button("Add term") {
                 viewModel.dictionaryEntries.append(DictionaryEntry(spoken: "", written: ""))
             }
+
+            UncertainWordsList(viewModel: viewModel)
         }
+    }
+}
+
+/// Words Whisper repeatedly recognized with low confidence, offered for the dictionary.
+struct UncertainWordsList: View {
+    @ObservedObject var viewModel: SettingsViewModel
+    @State private var candidates: [UncertainWordTracker.Candidate] = []
+    @State private var spellings: [String: String] = [:]
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            if !candidates.isEmpty {
+                Divider()
+                Text("Often unsure")
+                    .font(.subheadline)
+                Text("Whisper recognized these words with low confidence several times. Add the correct spelling to the dictionary.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                ForEach(candidates) { candidate in
+                    HStack {
+                        Text(candidate.word)
+                        Text("\(candidate.count)×").font(.caption).foregroundColor(.secondary)
+                        Spacer()
+                        TextField("Spelling", text: Binding(
+                            get: { spellings[candidate.word] ?? candidate.word },
+                            set: { spellings[candidate.word] = $0 }
+                        ))
+                        .textFieldStyle(.roundedBorder)
+                        .frame(width: 160)
+                        Button("Add") {
+                            let written = (spellings[candidate.word] ?? candidate.word).trimmingCharacters(in: .whitespaces)
+                            viewModel.dictionaryEntries.append(DictionaryEntry(spoken: candidate.word, written: written))
+                            reload()
+                        }
+                        Button("Ignore") {
+                            UncertainWordTracker.shared.ignore(candidate.word)
+                            reload()
+                        }
+                    }
+                }
+            }
+        }
+        .onAppear(perform: reload)
+    }
+
+    private func reload() {
+        candidates = UncertainWordTracker.shared.candidates(known: viewModel.dictionaryEntries)
     }
 }
 

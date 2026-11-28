@@ -272,6 +272,8 @@ class WhisperEngine: TranscriptionEngine {
         let nSegments = context.fullNSegments
         segmentTexts.reserveCapacity(nSegments)
         decodedSegments.reserveCapacity(nSegments)
+        var tokens: [UncertainWords.Token] = []
+        let firstSpecialToken = context.tokenEot
         
         for i in 0..<nSegments {
             if i % 5 == 0 {
@@ -279,6 +281,12 @@ class WhisperEngine: TranscriptionEngine {
             }
             
             guard let segmentText = context.fullGetSegmentText(iSegment: i) else { continue }
+            for t in 0..<context.fullNTokens(iSegment: i)
+            where context.fullGetTokenId(iSegment: i, iToken: t) < firstSpecialToken {
+                if let text = context.fullGetTokenText(iSegment: i, iToken: t) {
+                    tokens.append(.init(text: text, probability: context.fullGetTokenP(iSegment: i, iToken: t)))
+                }
+            }
             let segmentEnd = context.fullGetSegmentT1(iSegment: i)
             decodedSegments.append(
                 DecodedSegment(
@@ -296,6 +304,11 @@ class WhisperEngine: TranscriptionEngine {
             } else {
                 segmentTexts.append(segmentText)
             }
+        }
+        
+        let uncertainWords = UncertainWords.uncertain(in: tokens)
+        if !uncertainWords.isEmpty {
+            DispatchQueue.main.async { UncertainWordTracker.shared.record(uncertainWords) }
         }
         
         let cleanedText = Self.assembleSegmentTexts(
