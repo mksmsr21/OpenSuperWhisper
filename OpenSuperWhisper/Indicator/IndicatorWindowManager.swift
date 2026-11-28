@@ -35,13 +35,12 @@ class IndicatorWindowManager: IndicatorViewDelegate {
         // position is resolved.
         guard viewModel === presentedViewModel else { return }
         
-        // Prefer the screen containing the point, then the screen of the window
+        // Prefer the screen containing the caret, then the screen of the window
         // with input focus (NSScreen.main is useless for a background app — it
-        // degenerates to the primary screen). A point outside every screen
-        // cannot be trusted for positioning and is ignored.
+        // degenerates to the primary screen), then the one under the mouse.
         let pointScreen = point.flatMap { FocusUtils.screenContaining(point: $0) }
-        let targetScreen = pointScreen ?? FocusUtils.getFocusedWindowScreen() ?? NSScreen.screens.first
-        let anchorPoint = pointScreen != nil ? point : nil
+        let mouseScreen = NSScreen.screens.first { NSMouseInRect(NSEvent.mouseLocation, $0.frame, false) }
+        let targetScreen = pointScreen ?? FocusUtils.getFocusedWindowScreen() ?? mouseScreen ?? NSScreen.screens.first
         
         // Never show the window without positioning it: an unpositioned panel
         // appears at its default origin (0,0) — the bottom-left corner.
@@ -53,29 +52,13 @@ class IndicatorWindowManager: IndicatorViewDelegate {
         }
         guard let window = window else { return }
         
-        let windowFrame = window.frame
-        let screenFrame = screen.frame
-        
-        // The card is centered inside a larger panel (margins for the appear
-        // offset and shadow), so position the visible card, not the window.
-        let cardBottomInset = (windowFrame.height - IndicatorWindow.cardSize.height) / 2
-        
-        var x: CGFloat
-        var y: CGFloat
-        
-        if let point = anchorPoint {
-            // Card bottom 20 points above cursor
-            x = point.x - windowFrame.width / 2
-            y = point.y + 20 - cardBottomInset
-        } else {
-            // Default: card top 100 points from the top center of screen
-            x = screenFrame.midX - windowFrame.width / 2
-            y = screenFrame.maxY - 100 - windowFrame.height + cardBottomInset
-        }
-        
-        // Adjust if out of screen bounds
-        x = max(screenFrame.minX, min(x, screenFrame.maxX - windowFrame.width))
-        y = max(screenFrame.minY, min(y, screenFrame.maxY - windowFrame.height))
+        let origin = IndicatorPlacement.windowOrigin(
+            windowSize: window.frame.size,
+            cardSize: IndicatorWindow.cardSize,
+            visibleFrame: screen.visibleFrame
+        )
+        let x = origin.x
+        let y = origin.y
         
         window.setFrameOrigin(NSPoint(x: x, y: y))
         
@@ -293,5 +276,21 @@ class IndicatorWindowManager: IndicatorViewDelegate {
         guard self.viewModel === viewModel else { return false }
         hide()
         return true
+    }
+}
+
+
+/// The recording card sits centered at the bottom of the screen, just above the Dock.
+enum IndicatorPlacement {
+    static let bottomMargin: CGFloat = 24
+
+    /// The card is centered inside a larger panel (margins for the appear
+    /// offset and shadow), so the visible card is positioned, not the window.
+    static func windowOrigin(windowSize: CGSize, cardSize: CGSize, visibleFrame: CGRect) -> CGPoint {
+        let cardBottomInset = (windowSize.height - cardSize.height) / 2
+        return CGPoint(
+            x: visibleFrame.midX - windowSize.width / 2,
+            y: visibleFrame.minY + bottomMargin - cardBottomInset
+        )
     }
 }
