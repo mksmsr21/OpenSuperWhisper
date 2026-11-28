@@ -120,6 +120,11 @@ class ModifierKeyMonitor {
     
     var onKeyDown: (() -> Void)?
     var onKeyUp: (() -> Void)?
+    /// Any other key, media key or modifier while the trigger is held.
+    var onOtherInput: (() -> Void)?
+
+    /// NX_SYSDEFINED: media and brightness keys arrive as system-defined events.
+    private static let systemDefinedEventType: UInt32 = 14
     
     init(modifierKey: ModifierKey = .none) { selectedModifierKey = modifierKey }
     
@@ -135,6 +140,8 @@ class ModifierKeyMonitor {
         isModifierPressed = false
         
         let eventMask = CGEventMask(1 << CGEventType.flagsChanged.rawValue)
+            | CGEventMask(1 << CGEventType.keyDown.rawValue)
+            | CGEventMask(1 << ModifierKeyMonitor.systemDefinedEventType)
         
         guard let tap = CGEvent.tapCreate(
             tap: .cgSessionEventTap,
@@ -153,6 +160,10 @@ class ModifierKeyMonitor {
                     return Unmanaged.passUnretained(event)
                 }
                 
+                guard type == .flagsChanged else {
+                    monitor.handleOtherKey()
+                    return Unmanaged.passUnretained(event)
+                }
                 monitor.handleFlagsChanged(event: event)
                 return Unmanaged.passUnretained(event)
             },
@@ -196,7 +207,10 @@ class ModifierKeyMonitor {
         let keyCode = UInt16(event.getIntegerValueField(.keyboardEventKeycode))
         let flags = event.flags
         
-        guard keyCode == selectedModifierKey.keyCode else { return }
+        guard keyCode == selectedModifierKey.keyCode else {
+            handleOtherKey()
+            return
+        }
         
         let cgFlag = selectedModifierKey.physicalEventFlag
         let isPressed = flags.contains(cgFlag)
@@ -214,7 +228,35 @@ class ModifierKeyMonitor {
         }
     }
     
+    fileprivate func handleOtherKey() {
+        guard isModifierPressed else { return }
+        DispatchQueue.main.async {
+            self.onOtherInput?()
+        }
+    }
+    
     deinit {
         stop()
+    }
+}
+
+/// macOS can claim the Fn/Globe key itself ("Press 🌐 key to" in Keyboard settings).
+/// It handles the key before any event tap, so a short press still triggers that
+/// action; holding Fn to record works either way.
+enum FnKeySystemUsage {
+    /// `AppleFnUsageType`: 0 do nothing, 1 change input source, 2 show emoji, 3 start dictation; unset is the system default.
+    static func interferes(usageType: Int?) -> Bool {
+        usageType != 0
+    }
+
+    static var interferesWithTrigger: Bool {
+        let value = UserDefaults(suiteName: "com.apple.HIToolbox")?.object(forKey: "AppleFnUsageType") as? Int
+        return interferes(usageType: value)
+    }
+
+    static func openKeyboardSettings() {
+        if let url = URL(string: "x-apple.systempreferences:com.apple.Keyboard-Settings.extension") {
+            NSWorkspace.shared.open(url)
+        }
     }
 }

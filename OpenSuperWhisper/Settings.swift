@@ -146,6 +146,13 @@ class SettingsViewModel: ObservableObject {
 
     @Published var hasAnthropicAPIKey = KeychainStore.anthropicAPIKey != nil
 
+    @Published var triggerHoldDelay: Double = AppPreferences.shared.triggerHoldDelay {
+        didSet {
+            AppPreferences.shared.triggerHoldDelay = triggerHoldDelay
+            NotificationCenter.default.post(name: .hotkeySettingsChanged, object: nil)
+        }
+    }
+
     @Published var dictionaryEntries: [DictionaryEntry] = AppPreferences.shared.dictionaryEntries {
         didSet {
             AppPreferences.shared.dictionaryEntries = dictionaryEntries
@@ -1342,6 +1349,35 @@ struct SettingsView: View {
                                     .font(.caption)
                                     .foregroundColor(.secondary)
 
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text("Start after holding")
+                                            .font(.subheadline)
+                                        Text("Key combinations like Fn + F12 never start a recording")
+                                            .font(.caption)
+                                            .foregroundColor(.secondary)
+                                    }
+                                    Spacer()
+                                    Slider(value: $viewModel.triggerHoldDelay, in: 0...0.5, step: 0.05)
+                                        .frame(width: 140)
+                                    Text("\(Int((viewModel.triggerHoldDelay * 1000).rounded())) ms")
+                                        .font(.caption.monospacedDigit())
+                                        .frame(width: 52, alignment: .trailing)
+                                }
+
+                                if viewModel.modifierOnlyHotkey == .fn && FnKeySystemUsage.interferesWithTrigger {
+                                    HStack(spacing: 6) {
+                                        Image(systemName: "exclamationmark.triangle")
+                                            .foregroundColor(.orange)
+                                        Text("A short press of 🌐 Fn still opens the macOS action (for example emoji). Turn it off under \"Press 🌐 key to\" > \"Do Nothing\".")
+                                            .font(.caption)
+                                            .foregroundColor(.orange)
+                                        Button("Open Keyboard Settings") { FnKeySystemUsage.openKeyboardSettings() }
+                                            .buttonStyle(.link)
+                                            .font(.caption)
+                                    }
+                                }
+
                                 permissionWarning(
                                     message: "⚠️ This mode requires Input Monitoring permission. macOS requires this to detect single modifier key presses globally. Only modifier key events (⌘, ⌥, ⇧, ⌃, Fn) are monitored — no regular keystrokes are captured.",
                                     isGranted: permissionsManager.isInputMonitoringPermissionGranted
@@ -1398,6 +1434,10 @@ struct SettingsView: View {
                                         .foregroundColor(.secondary)
                                         .font(.subheadline)
                                 }
+
+                                Text("To use Fn or another modifier on its own, choose Single Modifier Key.")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
                             }
                         }
                     }

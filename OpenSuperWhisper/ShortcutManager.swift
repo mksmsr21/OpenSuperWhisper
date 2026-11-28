@@ -22,6 +22,7 @@ class ShortcutManager {
     private var holdWorkItem: DispatchWorkItem?
     private let holdThreshold: TimeInterval = 0.3
     private var holdMode = false
+    private var triggerGate: TriggerHoldGate?
     private var useModifierOnlyHotkey = false
     private var useMouseButtonHotkey = false
 
@@ -122,13 +123,20 @@ class ShortcutManager {
             useModifierOnlyHotkey = true
             KeyboardShortcuts.disable(.toggleRecord)
 
-            ModifierKeyMonitor.shared.onKeyDown = { [weak self] in
-                self?.handleKeyDown()
-            }
-
-            ModifierKeyMonitor.shared.onKeyUp = { [weak self] in
-                self?.handleKeyUp()
-            }
+            let gate = TriggerHoldGate(
+                delay: AppPreferences.shared.triggerHoldDelay,
+                schedule: { delay, work in
+                    let item = DispatchWorkItem(block: work)
+                    DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: item)
+                    return { item.cancel() }
+                },
+                isRecordingActive: { RecordingSessionController.shared.hasSession },
+                perform: { [weak self] action in self?.handleGateAction(action) }
+            )
+            triggerGate = gate
+            ModifierKeyMonitor.shared.onKeyDown = { gate.triggerDown() }
+            ModifierKeyMonitor.shared.onKeyUp = { gate.triggerUp() }
+            ModifierKeyMonitor.shared.onOtherInput = { gate.otherInput() }
 
             ModifierKeyMonitor.shared.start(modifierKey: modifierKey)
             print("ShortcutManager: Using modifier-only hotkey: \(modifierKey.displayName)")
@@ -197,6 +205,27 @@ class ShortcutManager {
         }
     }
     
+    private func handleGateAction(_ action: TriggerHoldGate.Action) {
+        switch action {
+        case .start(let held):
+            handleKeyDown()
+            // The gate already waited for the hold, so releasing now ends the recording.
+            if held && AppPreferences.shared.holdToRecord && activeVm != nil {
+                holdWorkItem?.cancel()
+                holdWorkItem = nil
+                holdMode = true
+            }
+        case .release:
+            handleKeyUp()
+        case .cancel:
+            holdWorkItem?.cancel()
+            holdWorkItem = nil
+            holdMode = false
+            IndicatorWindowManager.shared.stopForce()
+            activeVm = nil
+        }
+    }
+
     private func handleKeyUp() {
         holdWorkItem?.cancel()
         holdWorkItem = nil

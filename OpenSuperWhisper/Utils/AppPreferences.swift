@@ -144,6 +144,10 @@ final class AppPreferences {
 
     @UserDefault(key: "holdToRecord", defaultValue: true)
     var holdToRecord: Bool
+
+    /// Seconds a modifier-only trigger must be held alone before recording starts.
+    @UserDefault(key: "triggerHoldDelay", defaultValue: 0.2)
+    var triggerHoldDelay: Double
     
     @UserDefault(key: "addSpaceAfterSentence", defaultValue: true)
     var addSpaceAfterSentence: Bool
