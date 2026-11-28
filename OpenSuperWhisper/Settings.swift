@@ -137,6 +137,12 @@ class SettingsViewModel: ObservableObject {
             AppPreferences.shared.playSoundOnRecordStart = playSoundOnRecordStart
         }
     }
+
+    @Published var pauseMediaWhileRecording: Bool {
+        didSet {
+            AppPreferences.shared.pauseMediaWhileRecording = pauseMediaWhileRecording
+        }
+    }
     
     @Published var useAsianAutocorrect: Bool {
         didSet {
@@ -221,6 +227,7 @@ class SettingsViewModel: ObservableObject {
         self.beamSize = prefs.beamSize
         self.debugMode = prefs.debugMode
         self.playSoundOnRecordStart = prefs.playSoundOnRecordStart
+        self.pauseMediaWhileRecording = prefs.pauseMediaWhileRecording
         self.useAsianAutocorrect = prefs.useAsianAutocorrect
         self.modifierOnlyHotkey = ModifierKey(rawValue: prefs.modifierOnlyHotkey) ?? .none
         self.mouseButtonHotkey = MouseButton(rawValue: prefs.mouseButtonHotkey) ?? .none
@@ -1368,6 +1375,20 @@ struct SettingsView: View {
                                 .toggleStyle(SwitchToggleStyle(tint: Color.accentColor))
                                 .labelsHidden()
                                 .help("Play a notification sound when recording begins")
+                        }
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Pause music while recording")
+                                    .font(.subheadline)
+                                Text("Pauses Spotify or Music if playing, resumes after transcription")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Toggle("", isOn: $viewModel.pauseMediaWhileRecording)
+                                .toggleStyle(SwitchToggleStyle(tint: Color.accentColor))
+                                .labelsHidden()
                         }
                         
                         HStack {

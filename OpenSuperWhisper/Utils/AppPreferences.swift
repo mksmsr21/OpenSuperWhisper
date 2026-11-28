@@ -92,6 +92,9 @@ final class AppPreferences {
     
     @UserDefault(key: "playSoundOnRecordStart", defaultValue: false)
     var playSoundOnRecordStart: Bool
+
+    @UserDefault(key: "pauseMediaWhileRecording", defaultValue: false)
+    var pauseMediaWhileRecording: Bool
     
     @UserDefault(key: "hasCompletedOnboarding", defaultValue: false)
     var hasCompletedOnboarding: Bool
