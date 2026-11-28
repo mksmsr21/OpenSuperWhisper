@@ -95,6 +95,31 @@ final class AppPreferences {
 
     @UserDefault(key: "pauseMediaWhileRecording", defaultValue: false)
     var pauseMediaWhileRecording: Bool
+
+    @UserDefault(key: "smoothingMode", defaultValue: "off")
+    var smoothingMode: String
+
+    @OptionalUserDefault(key: "dictionaryEntriesData")
+    var dictionaryEntriesData: Data?
+
+    var dictionaryEntries: [DictionaryEntry] {
+        get {
+            guard let data = dictionaryEntriesData else { return DictationDictionary.starterEntries }
+            return (try? JSONDecoder().decode([DictionaryEntry].self, from: data)) ?? DictationDictionary.starterEntries
+        }
+        set { dictionaryEntriesData = try? JSONEncoder().encode(newValue) }
+    }
+
+    @OptionalUserDefault(key: "appStyleOverridesData")
+    var appStyleOverridesData: Data?
+
+    var appStyleOverrides: [String: SmoothingStyle] {
+        get {
+            guard let data = appStyleOverridesData else { return [:] }
+            return (try? JSONDecoder().decode([String: SmoothingStyle].self, from: data)) ?? [:]
+        }
+        set { appStyleOverridesData = try? JSONEncoder().encode(newValue) }
+    }
     
     @UserDefault(key: "hasCompletedOnboarding", defaultValue: false)
     var hasCompletedOnboarding: Bool

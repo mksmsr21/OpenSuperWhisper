@@ -215,6 +215,8 @@ class IndicatorViewModel: ObservableObject {
         
         state = .decoding
 
+        // The indicator panel never takes focus, so this is the app that receives the paste.
+        let targetBundleIdentifier = NSWorkspace.shared.frontmostApplication?.bundleIdentifier
         let sessionID = UUID()
         decodingSessionID = sessionID
         decodingTask = Task { [weak self] in
@@ -241,12 +243,18 @@ class IndicatorViewModel: ObservableObject {
                     throw CancellationError()
                 }
 
-                let text = try await transcriptionService.transcribeAudio(
+                let rawText = try await transcriptionService.transcribeAudio(
                     url: tempURL,
                     settings: Settings(),
                     operationID: sessionID,
                     pcmSamples: audio.samples
                 )
+                try Task.checkCancellation()
+                guard self.decodingSessionID == sessionID else {
+                    throw CancellationError()
+                }
+
+                let text = await DictationSmoother.current(targetBundleIdentifier: targetBundleIdentifier).smooth(rawText)
                 try Task.checkCancellation()
                 guard self.decodingSessionID == sessionID else {
                     throw CancellationError()

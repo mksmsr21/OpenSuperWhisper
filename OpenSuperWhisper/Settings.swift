@@ -138,6 +138,32 @@ class SettingsViewModel: ObservableObject {
         }
     }
 
+    @Published var smoothingMode: SmoothingMode {
+        didSet {
+            AppPreferences.shared.smoothingMode = smoothingMode.rawValue
+        }
+    }
+
+    @Published var hasAnthropicAPIKey = KeychainStore.anthropicAPIKey != nil
+
+    @Published var dictionaryEntries: [DictionaryEntry] = AppPreferences.shared.dictionaryEntries {
+        didSet {
+            AppPreferences.shared.dictionaryEntries = dictionaryEntries
+        }
+    }
+
+    @Published var appStyleOverrides: [String: SmoothingStyle] = AppPreferences.shared.appStyleOverrides {
+        didSet {
+            AppPreferences.shared.appStyleOverrides = appStyleOverrides
+        }
+    }
+
+    func saveAnthropicAPIKey(_ key: String) {
+        let trimmed = key.trimmingCharacters(in: .whitespacesAndNewlines)
+        KeychainStore.anthropicAPIKey = trimmed.isEmpty ? nil : trimmed
+        hasAnthropicAPIKey = KeychainStore.anthropicAPIKey != nil
+    }
+
     @Published var pauseMediaWhileRecording: Bool {
         didSet {
             AppPreferences.shared.pauseMediaWhileRecording = pauseMediaWhileRecording
@@ -228,6 +254,7 @@ class SettingsViewModel: ObservableObject {
         self.debugMode = prefs.debugMode
         self.playSoundOnRecordStart = prefs.playSoundOnRecordStart
         self.pauseMediaWhileRecording = prefs.pauseMediaWhileRecording
+        self.smoothingMode = SmoothingMode(rawValue: prefs.smoothingMode) ?? .off
         self.useAsianAutocorrect = prefs.useAsianAutocorrect
         self.modifierOnlyHotkey = ModifierKey(rawValue: prefs.modifierOnlyHotkey) ?? .none
         self.mouseButtonHotkey = MouseButton(rawValue: prefs.mouseButtonHotkey) ?? .none
@@ -675,7 +702,7 @@ struct Settings {
         self.showTimestamps = prefs.showTimestamps
         self.temperature = prefs.temperature
         self.noSpeechThreshold = prefs.noSpeechThreshold
-        self.initialPrompt = prefs.initialPrompt
+        self.initialPrompt = DictationDictionary.current().recognitionPrompt(userPrompt: prefs.initialPrompt)
         self.useBeamSearch = prefs.useBeamSearch
         self.beamSize = prefs.beamSize
         self.useAsianAutocorrect = prefs.useAsianAutocorrect
@@ -1007,6 +1034,28 @@ struct SettingsView: View {
                                 .toggleStyle(SwitchToggleStyle(tint: Color.accentColor))
                                 .labelsHidden()
                         }
+
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text("Clean up dictation")
+                                    .font(.subheadline)
+                                Text("Removes fillers, applies self-corrections, adds punctuation. Falls back to the raw text on errors or after 2 s")
+                                    .font(.caption)
+                                    .foregroundColor(.secondary)
+                            }
+                            Spacer()
+                            Picker("", selection: $viewModel.smoothingMode) {
+                                ForEach(SmoothingMode.allCases) { mode in
+                                    Text(mode.title).tag(mode)
+                                }
+                            }
+                            .labelsHidden()
+                            .frame(width: 180)
+                        }
+
+                        if viewModel.smoothingMode == .claudeHaiku {
+                            AnthropicKeyField(viewModel: viewModel)
+                        }
                     }
                 }
                 .padding()
@@ -1040,6 +1089,18 @@ struct SettingsView: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .background(Color(.controlBackgroundColor).opacity(0.3))
                 .cornerRadius(12)
+
+                DictionarySettingsSection(viewModel: viewModel)
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(.controlBackgroundColor).opacity(0.3))
+                    .cornerRadius(12)
+
+                AppStyleSettingsSection(viewModel: viewModel)
+                    .padding()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(Color(.controlBackgroundColor).opacity(0.3))
+                    .cornerRadius(12)
                 
                 // Transcriptions Directory
                 VStack(alignment: .leading, spacing: 16) {
@@ -1879,3 +1940,142 @@ struct ModelDownloadItemView: View {
     }
 }
 
+
+
+struct AnthropicKeyField: View {
+    @ObservedObject var viewModel: SettingsViewModel
+    @State private var key = ""
+
+    var body: some View {
+        HStack {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Anthropic API key")
+                    .font(.subheadline)
+                Text(viewModel.hasAnthropicAPIKey ? "Stored in your keychain" : "Not set, dictation is pasted unchanged")
+                    .font(.caption)
+                    .foregroundColor(viewModel.hasAnthropicAPIKey ? .secondary : .orange)
+            }
+            Spacer()
+            SecureField(viewModel.hasAnthropicAPIKey ? "Replace key" : "sk-ant-...", text: $key)
+                .textFieldStyle(.roundedBorder)
+                .frame(width: 180)
+            Button("Save") {
+                viewModel.saveAnthropicAPIKey(key)
+                key = ""
+            }
+            .disabled(key.isEmpty)
+            if viewModel.hasAnthropicAPIKey {
+                Button("Remove") { viewModel.saveAnthropicAPIKey("") }
+            }
+        }
+    }
+}
+
+
+struct DictionarySettingsSection: View {
+    @ObservedObject var viewModel: SettingsViewModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Dictionary")
+                .font(.headline)
+            Text("Terms are passed to Whisper as spelling hints and replaced after recognition (whole words, any case). Parakeet uses the replacements only.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            HStack {
+                Text("Spoken").font(.caption).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Text("Written").font(.caption).foregroundColor(.secondary).frame(maxWidth: .infinity, alignment: .leading)
+                Spacer().frame(width: 24)
+            }
+            ForEach($viewModel.dictionaryEntries) { $entry in
+                HStack {
+                    TextField("git hub", text: $entry.spoken)
+                        .textFieldStyle(.roundedBorder)
+                    TextField("GitHub", text: $entry.written)
+                        .textFieldStyle(.roundedBorder)
+                    Button {
+                        viewModel.dictionaryEntries.removeAll { $0.id == entry.id }
+                    } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(.borderless)
+                    .frame(width: 24)
+                    .help("Remove term")
+                }
+            }
+            Button("Add term") {
+                viewModel.dictionaryEntries.append(DictionaryEntry(spoken: "", written: ""))
+            }
+        }
+    }
+}
+
+struct AppStyleSettingsSection: View {
+    @ObservedObject var viewModel: SettingsViewModel
+
+    private var rows: [(bundleID: String, name: String)] {
+        let installedDefaults = AppStyleRules.defaults.keys.filter {
+            NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) != nil
+        }
+        let ids = Set(installedDefaults).union(viewModel.appStyleOverrides.keys)
+        return ids.map { ($0, Self.appName(for: $0)) }
+            .sorted { $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending }
+    }
+
+    private var runningApps: [NSRunningApplication] {
+        NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular && $0.bundleIdentifier != nil && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+            .sorted { ($0.localizedName ?? "") < ($1.localizedName ?? "") }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Clean-up style per app")
+                .font(.headline)
+            Text("The app in front when you dictate decides how the text is cleaned up. JetBrains IDEs use Light, every other app Standard.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            ForEach(rows, id: \.bundleID) { row in
+                HStack {
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(row.name).font(.subheadline)
+                        Text(row.bundleID).font(.caption2).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Picker("", selection: binding(for: row.bundleID)) {
+                        ForEach(SmoothingStyle.allCases) { style in
+                            Text(style.title).tag(style)
+                        }
+                    }
+                    .labelsHidden()
+                    .frame(width: 200)
+                }
+            }
+
+            Menu("Add running app") {
+                ForEach(runningApps, id: \.processIdentifier) { app in
+                    Button(app.localizedName ?? app.bundleIdentifier ?? "") {
+                        if let id = app.bundleIdentifier {
+                            viewModel.appStyleOverrides[id] = AppStyleRules.current().style(for: id)
+                        }
+                    }
+                }
+            }
+            .fixedSize()
+        }
+    }
+
+    private func binding(for bundleID: String) -> Binding<SmoothingStyle> {
+        Binding(
+            get: { AppStyleRules(overrides: viewModel.appStyleOverrides).style(for: bundleID) },
+            set: { viewModel.appStyleOverrides[bundleID] = $0 }
+        )
+    }
+
+    private static func appName(for bundleID: String) -> String {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path).replacingOccurrences(of: ".app", with: "")
+    }
+}
