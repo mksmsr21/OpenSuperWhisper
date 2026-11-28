@@ -421,6 +421,29 @@ struct RecordingIndicator: View {
     }
 }
 
+struct LevelBars: View {
+    @ObservedObject var monitor: AudioLevelMonitor
+
+    private static let barWidth: CGFloat = 3
+    private static let minHeight: CGFloat = 3
+    private static let maxHeight: CGFloat = 22
+
+    var body: some View {
+        HStack(spacing: 3) {
+            ForEach(monitor.levels.indices, id: \.self) { index in
+                Capsule()
+                    .fill(Color.primary.opacity(0.85))
+                    .frame(
+                        width: Self.barWidth,
+                        height: Self.minHeight + CGFloat(monitor.levels[index]) * (Self.maxHeight - Self.minHeight)
+                    )
+            }
+        }
+        .frame(height: Self.maxHeight)
+        .animation(.linear(duration: 0.05), value: monitor.levels)
+    }
+}
+
 struct CancelConfirmationBar: View {
     @State private var progress: CGFloat = 1
     
@@ -489,9 +512,10 @@ struct IndicatorWindow: View {
                             .foregroundColor(.orange)
                             .transition(.opacity)
                     } else {
-                        Text("Recording...")
-                            .font(.system(size: 13, weight: .semibold))
+                        LevelBars(monitor: viewModel.recorder.levelMonitor)
+                            .frame(maxWidth: .infinity)
                             .transition(.opacity)
+                            .accessibilityLabel("Recording")
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)

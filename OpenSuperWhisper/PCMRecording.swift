@@ -130,13 +130,18 @@ final class PCMRecordingSession {
     private var failure: Error?
     private let onFailure: (Error) -> Void
 
-    init(url: URL, onFailure: @escaping (Error) -> Void = { _ in }) throws {
+    init(
+        url: URL,
+        onLevel: ((AVAudioPCMBuffer) -> Void)? = nil,
+        onFailure: @escaping (Error) -> Void = { _ in }
+    ) throws {
         self.onFailure = onFailure
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
         writer = try PCMRecordingWriter(url: url, inputFormat: format)
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             guard let self else { return }
+            onLevel?(buffer)
             guard let copy = AVAudioPCMBuffer(pcmFormat: buffer.format, frameCapacity: buffer.frameLength) else {
                 self.queue.async { self.recordFailure(TranscriptionError.audioConversionFailed) }
                 return

@@ -23,6 +23,7 @@ class AudioRecorder: NSObject, ObservableObject {
     private let workQueue = DispatchQueue(label: "com.opensuperwhisper.audiorecorder")
     
     private var recordingSession: PCMRecordingSession?
+    let levelMonitor = AudioLevelMonitor()
     private var audioPlayer: AVAudioPlayer?
     private var notificationSound: NSSound?
     private let temporaryDirectory: URL
@@ -186,7 +187,10 @@ class AudioRecorder: NSObject, ObservableObject {
         #endif
         
         do {
-            let session = try PCMRecordingSession(url: fileURL) { [weak self] error in
+            levelMonitor.reset()
+            let session = try PCMRecordingSession(url: fileURL, onLevel: { [levelMonitor] buffer in
+                levelMonitor.report(buffer)
+            }) { [weak self] error in
                 self?.workQueue.async {
                     guard let self, self.currentRecordingURL == fileURL else { return }
                     _ = self.performStop(discard: false)
